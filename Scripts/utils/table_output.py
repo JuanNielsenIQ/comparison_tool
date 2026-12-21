@@ -443,6 +443,7 @@ def write_report(
     # Create section
     #
 
+    period_labels = list(next(iter(next(iter(results.values())).values())).keys())
     
     section_col = (
         find_or_create_section(

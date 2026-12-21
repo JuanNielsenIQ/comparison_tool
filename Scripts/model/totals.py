@@ -1,156 +1,78 @@
 def add_total_metric_model(
     model_wb,
     results,
-    period_labels,
 ):
     """
-    Add TOTAL metric from
-    'Model Summary by Type'.
+    Add TOTAL metric from 'Model Summary by Type'.
 
     Logic:
-
-    - Find Volume columns.
-    - Handle merged Volume headers.
-    - Match configured periods.
-    - Ignore Agg.
-    - TOTAL(period) =
-        Row 4(period) +
-        Row 5(period)
+    - Find the first two 'Aggregated' columns in row 2.
+    - Extract periods between those columns.
+    - TOTAL(period) = Row 4(period) + Row 5(period).
+    - Apply TOTAL to every brand.
     """
 
-    ws = model_wb[
-        "Model Summary by Type"
-    ]
+    ws = model_wb["Model Summary by Type"]
 
+    aggregated_cols = []
+
+    # Find the first two Aggregated columns
+    for col in range(1, ws.max_column + 1):
+        header = ws.cell(2, col).value
+
+        if header is None:
+            continue
+
+        header = str(header).strip().lower()
+
+        if header == "aggregated":
+            aggregated_cols.append(col)
+
+            if len(aggregated_cols) == 2:
+                break
+
+    if len(aggregated_cols) < 2:
+        raise ValueError(
+            "Two 'Aggregated' columns must be present in row 2."
+        )
+
+    start_col = aggregated_cols[0] + 1
+    end_col = aggregated_cols[1]
+
+    # Extract periods dynamically
     period_cols = {}
 
-    expected_periods = {
-        str(period).strip().lower(): period
-        for period in period_labels
-    }
+    for col in range(start_col, end_col):
+        period = ws.cell(2, col).value
 
-    last_row1 = ""
+        if period is None or not str(period).strip():
+            raise ValueError(
+                f"Missing period label in column {col}."
+            )
 
-    #
-    # Find Volume columns
-    #
+        period = str(period).strip()
 
-    for col in range(
-        1,
-        ws.max_column + 1,
-    ):
+        if period in period_cols:
+            raise ValueError(
+                f"Duplicate period label: {period}"
+            )
 
-        row1 = ws.cell(
-            1,
-            col,
-        ).value
+        period_cols[period] = col
 
-        row2 = ws.cell(
-            2,
-            col,
-        ).value
-
-        row1 = (
-            ""
-            if row1 is None
-            else str(row1).strip()
-        )
-
-        row2 = (
-            ""
-            if row2 is None
-            else str(row2).strip()
-        )
-
-        #
-        # Handle merged headers
-        #
-
-        if row1:
-
-            last_row1 = row1
-
-        else:
-
-            row1 = last_row1
-
-        #
-        # Volume + matching period
-        #
-
-        if (
-            row1.lower() == "volume"
-            and row2.lower()
-            in expected_periods
-        ):
-
-            period_cols[
-                expected_periods[
-                    row2.lower()
-                ]
-            ] = col
-
-    #
-    # Validation
-    #
-
-    missing_periods = [
-        period
-        for period in period_labels
-        if period not in period_cols
-    ]
-
-    if missing_periods:
-
-        raise ValueError(
-            "Missing Volume columns "
-            f"for periods: {missing_periods}. "
-            f"Found periods: {list(period_cols.keys())}"
-        )
-
-    #
-    # Build TOTAL metric
-    #
-
+    # Calculate TOTAL for each period
     total_values = {}
 
-    for period in period_labels:
+    for period, col in period_cols.items():
+        row4_value = ws.cell(4, col).value
+        row5_value = ws.cell(5, col).value
 
-        col = period_cols[
-            period
-        ]
-
-        row4_value = (
-            ws.cell(
-                4,
-                col,
-            ).value
-            or 0
+        total_values[period] = (
+            (0 if row4_value is None else row4_value)
+            + (0 if row5_value is None else row5_value)
         )
 
-        row5_value = (
-            ws.cell(
-                5,
-                col,
-            ).value
-            or 0
-        )
-
-        total_values[
-            period
-        ] = (
-            row4_value
-            + row5_value
-        )
-
-    #
     # Apply TOTAL to every brand
-    #
-
     for brand in results:
-
-        results[brand][
-            "TOTAL"
-        ] = total_values.copy()
+        results[brand]["TOTAL"] = total_values.copy()
 
     return results

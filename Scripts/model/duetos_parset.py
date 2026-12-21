@@ -11,95 +11,58 @@ from eda.parser import (
 )
 
 def get_duetos_columns(ws):
-
     variable_col = None
-
     duetos_cols = {}
-
     inside_duetos = False
 
-    for col in range(
-        1,
-        ws.max_column + 1,
-    ):
+    for col in range(1, ws.max_column + 1):
+        row1 = ws.cell(1, col).value
+        row2 = ws.cell(2, col).value
 
-        row1 = ws.cell(
-            1,
-            col,
-        ).value
+        header1 = (
+            str(row1).strip().lower()
+            if row1 is not None
+            else ""
+        )
 
-        row2 = ws.cell(
-            2,
-            col,
-        ).value
+        header2 = (
+            str(row2).strip()
+            if row2 is not None
+            else ""
+        )
 
-        #
-        # Variable column
-        #
-
-        if (
-            row1 is not None
-            and str(row1)
-            .strip()
-            .lower()
-            == "variable"
-        ):
+        # Find VARIABLE column
+        if header2.lower() == "variable":
             variable_col = col
 
-        #
-        # Start Due Tos section
-        #
-
-        if (
-            row1 is not None
-            and str(row1)
-            .strip()
-            .lower()
-            == "due_tos (%)"
-        ):
-
+        # Start Due_tos_Volume section
+        if header1 == "due_tos_volume":
             inside_duetos = True
 
-        #
-        # Stop when next row1 header begins
-        #
-
-        elif (
-            inside_duetos
-            and row1 is not None
-        ):
-
+        # Stop at the next section
+        elif inside_duetos and header1:
             break
 
-        #
-        # Capture period headers
-        #
+        # Capture period columns
+        if inside_duetos and header2:
+            if header2 in duetos_cols:
+                raise ValueError(
+                    f"Duplicate Due_tos_Volume period: {header2}"
+                )
 
-        if (
-            inside_duetos
-            and row2 is not None
-        ):
-
-            duetos_cols[
-                str(row2).strip()
-            ] = col
+            duetos_cols[header2] = col
 
     if variable_col is None:
-
         raise ValueError(
-            "Variable column not found."
+            "Variable column not found in row 2."
         )
 
     if not duetos_cols:
-
         raise ValueError(
-            "Due_tos (%) columns not found."
+            "Due_tos_Volume columns not found."
         )
 
-    return (
-        variable_col,
-        duetos_cols,
-    )
+    return variable_col, duetos_cols
 
 
 def build_duetos_results(
@@ -119,7 +82,8 @@ def build_duetos_results(
 
     variable_mapping = (
         build_variable_mapping(
-            variables_df
+            variables_df,
+            report_column="model_report"
         )
     )
 

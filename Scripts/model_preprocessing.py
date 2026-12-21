@@ -50,7 +50,6 @@ def main():
     results = build_results(
         model_wb=eda_wb,
         variables_df=variables_df,
-        periods_df=periods_df,
         target_brand=brands_df['Model'].iloc[0],
         competitor_brands=brands_df['Model'].iloc[1:].dropna().astype(str).tolist()
     )
@@ -63,7 +62,6 @@ def main():
     results_totals = add_total_metric_model(
         model_wb=eda_wb,
         results=results_formulas,
-        period_labels=periods_df["custom_period"].dropna().astype(str).str.strip().drop_duplicates().tolist()
     )
 
     results_no_promo = add_no_promo_metric(

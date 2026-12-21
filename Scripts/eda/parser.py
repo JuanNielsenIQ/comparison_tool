@@ -1,5 +1,5 @@
 
-def build_variable_mapping(variables_df):
+def build_variable_mapping(variables_df, report_column="eda_report"):
 
     variables_df = variables_df.copy()
 
@@ -14,7 +14,7 @@ def build_variable_mapping(variables_df):
 
     required = [
         "variables",
-        "eda_report",
+        report_column,
     ]
 
     variables_df = variables_df.dropna(
@@ -29,7 +29,7 @@ def build_variable_mapping(variables_df):
         )
 
         eda_variable = (
-            str(row["eda_report"])
+            str(row[report_column])
             .strip()
             .lower()
         )

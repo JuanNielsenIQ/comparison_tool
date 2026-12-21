@@ -1,156 +1,106 @@
-# model/parser.py
-
 from eda.parser import (
     build_variable_mapping,
-    normalize_name,
     resolve_metadata_variable,
-    get_project_info,
-    get_period_labels,
 )
 
-def get_model_columns(
-    ws,
-    period_labels,
-):
-
+def get_model_columns(ws):
     variable_col = None
-    period_cols = {}
+    start_col = None
+    end_col = None
 
-    expected_periods = {
-        str(period).strip().lower(): period
-        for period in period_labels
-    }
+    current_section = None
 
-    last_row1 = ""
+    for col in range(1, ws.max_column + 1):
+        row1 = ws.cell(1, col).value
+        row2 = ws.cell(2, col).value
 
-    for col in range(
-        1,
-        ws.max_column + 1,
-    ):
+        # Track section headers in row 1
+        if row1 is not None:
+            current_section = str(row1).strip().lower()
 
-        row1 = ws.cell(
-            1,
-            col
-        ).value
-
-        row2 = ws.cell(
-            2,
-            col
-        ).value
-
-        row1 = (
-            ""
-            if row1 is None
-            else str(row1).strip()
+        header = (
+            str(row2).strip().lower()
+            if row2 is not None
+            else ""
         )
 
-        row2 = (
-            ""
-            if row2 is None
-            else str(row2).strip()
-        )
-
-        #
-        # Handle merged headers
-        #
-
-        if row1:
-
-            last_row1 = row1
-
-        else:
-
-            row1 = last_row1
-
-        #
-        # Variable column
-        #
-
-        if row1.lower() == "variable":
-
+        # Find VARIABLE column
+        if header == "variable":
             variable_col = col
 
-        #
-        # Volume section
-        #
+        # Find Aggregated under Volume
+        elif (
+            current_section == "volume"
+            and header == "aggregated"
+        ):
+            start_col = col
 
-        elif row1.lower() == "volume":
-
-            if (
-                row2.lower()
-                in expected_periods
-            ):
-
-                period_cols[
-                    expected_periods[
-                        row2.lower()
-                    ]
-                ] = col
+        # Find Aggregated under Volume_Rollback
+        elif (
+            current_section == "volume_rollback"
+            and header == "aggregated"
+        ):
+            end_col = col
+            break
 
     if variable_col is None:
-
         raise ValueError(
-            "Variable column not found."
+            "Variable column not found in row 2."
         )
 
-    missing_periods = [
-        period
-        for period in period_labels
-        if period not in period_cols
-    ]
-
-    if missing_periods:
-
+    if start_col is None:
         raise ValueError(
-            f"Missing volume columns for periods: "
-            f"{missing_periods}"
+            "'Aggregated' column under 'Volume' not found."
         )
 
-    ordered_period_cols = [
-        period_cols[period]
-        for period in period_labels
-    ]
+    if end_col is None:
+        raise ValueError(
+            "'Aggregated' column under 'Volume_Rollback' not found."
+        )
 
-    return (
-        variable_col,
-        ordered_period_cols,
-    )
+    # Extract periods between the two Aggregated columns
+    period_cols = {}
+
+    for col in range(start_col + 1, end_col):
+        period = ws.cell(2, col).value
+
+        if period is None or not str(period).strip():
+            raise ValueError(
+                f"Missing period label in column {col}."
+            )
+
+        period = str(period).strip()
+
+        if period in period_cols:
+            raise ValueError(
+                f"Duplicate period label: {period}"
+            )
+
+        period_cols[period] = col
+
+    return variable_col, period_cols
+
 
 def build_results(
     model_wb,
     variables_df,
-    periods_df,
     target_brand,
-    competitor_brands
+    competitor_brands,
 ):
-
-    variable_mapping = (
-        build_variable_mapping(
-            variables_df
-        )
+    variable_mapping = build_variable_mapping(
+        variables_df, report_column="model_report"
     )
 
-    period_labels = (
-        get_period_labels(
-            periods_df
-        )
-    )
+    ws = model_wb["Model Result"]
 
-    ws = model_wb[
-        "Model Result"
+    variable_col, period_cols = get_model_columns(ws)
+
+    period_labels = list(period_cols.keys())
+
+    all_brands = [
+        target_brand,
+        *competitor_brands,
     ]
-
-    variable_col, period_cols = (
-        get_model_columns(
-            ws,
-            period_labels,
-        )
-    )
-
-    all_brands = (
-        [target_brand]
-        + competitor_brands
-    )
 
     results = {
         brand: {
@@ -158,18 +108,12 @@ def build_results(
                 period: 0
                 for period in period_labels
             }
-            for variable in (
-                variable_mapping.values()
-            )
+            for variable in variable_mapping.values()
         }
         for brand in all_brands
     }
 
-    for row in range(
-        3,
-        ws.max_row + 1,
-    ):
-
+    for row in range(3, ws.max_row + 1):
         predictor_variable = ws.cell(
             row,
             variable_col,
@@ -178,41 +122,25 @@ def build_results(
         if predictor_variable is None:
             continue
 
-        values = {}
-
-        for period, col in zip(
-            period_labels,
-            period_cols,
-        ):
-
-            value = ws.cell(
-                row,
-                col,
-            ).value
-
-            values[period] = (
+        values = {
+            period: (
                 0
-                if value is None
-                else value
+                if ws.cell(row, col).value is None
+                else ws.cell(row, col).value
             )
+            for period, col in period_cols.items()
+        }
 
         for brand in all_brands:
-
-            summary_variable = (
-                resolve_metadata_variable(
-                    predictor_variable=
-                        predictor_variable,
-                    brand=brand,
-                    variable_mapping=
-                        variable_mapping,
-                )
+            summary_variable = resolve_metadata_variable(
+                predictor_variable=predictor_variable,
+                brand=brand,
+                variable_mapping=variable_mapping,
             )
 
             if summary_variable is None:
                 continue
 
-            results[brand][
-                summary_variable
-            ] = values.copy()
+            results[brand][summary_variable] = values.copy()
 
     return results
