@@ -358,8 +358,8 @@ def write_report(
         mapped_results = {}
 
         for (source_brand,measures) in results.items():
-            if source_brand in brand_lookup.values():
-                target_brand = next( (k for k, v in brand_lookup.items() if v == source_brand),None)
+            if source_brand in brand_lookup.values() or source_brand in brand_lookup.keys():
+                target_brand = next( (k for k, v in brand_lookup.items() if v == source_brand or k == source_brand),None)
 
                 if target_brand is None:
                     continue
